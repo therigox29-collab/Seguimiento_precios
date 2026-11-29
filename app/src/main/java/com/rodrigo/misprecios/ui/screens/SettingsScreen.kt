@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.rodrigo.misprecios.BuildConfig
 import com.rodrigo.misprecios.data.RefreshMode
 import com.rodrigo.misprecios.ui.AppViewModel
 import com.rodrigo.misprecios.ui.theme.ErrorRed
@@ -333,6 +334,19 @@ fun SettingsScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+
+            // Versión instalada: sirve para confirmar que el APK que tenés instalado es el
+            // de la última compilación (coincide con el nombre del archivo que se descarga
+            // desde GitHub Actions).
+            Text(
+                "Mis Precios ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
