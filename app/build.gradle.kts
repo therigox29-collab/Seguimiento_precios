@@ -13,8 +13,20 @@ android {
         applicationId = "com.rodrigo.misprecios"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+
+        // Cada compilación en GitHub Actions trae automáticamente el número de ejecución
+        // (GITHUB_RUN_NUMBER) y el hash del commit (GITHUB_SHA). Los usamos para armar un
+        // número y nombre de versión únicos por build, así se puede saber desde Ajustes (y
+        // desde el nombre del archivo APK) exactamente qué versión quedó instalada.
+        val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        val ciShortSha = System.getenv("GITHUB_SHA")?.take(7)
+
+        versionCode = ciRunNumber ?: 1
+        versionName = if (ciRunNumber != null && ciShortSha != null) {
+            "1.0-build$ciRunNumber ($ciShortSha)"
+        } else {
+            "1.0-dev"
+        }
     }
 
     // Firma fija para las compilaciones de depuración (debug). Sin esto, cada máquina que
@@ -54,6 +66,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // El scraper de precios es el mismo para Android y escritorio: vive en shared/scraper
