@@ -1,11 +1,5 @@
 package com.rodrigo.misprecios.ui.screens
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.PowerManager
-import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +44,8 @@ import com.rodrigo.misprecios.data.RefreshMode
 import com.rodrigo.misprecios.ui.AppViewModel
 import com.rodrigo.misprecios.ui.theme.ErrorRed
 import com.rodrigo.misprecios.ui.theme.SuccessGreen
+import com.rodrigo.misprecios.util.isIgnoringBatteryOptimizations
+import com.rodrigo.misprecios.util.requestIgnoreBatteryOptimizations
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -352,17 +348,4 @@ fun SettingsScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             )
         }
     }
-}
-
-private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-    val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    return powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
-}
-
-@SuppressLint("BatteryLife")
-private fun requestIgnoreBatteryOptimizations(context: Context) {
-    val intent = Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-        data = Uri.parse("package:${context.packageName}")
-    }
-    runCatching { context.startActivity(intent) }
 }

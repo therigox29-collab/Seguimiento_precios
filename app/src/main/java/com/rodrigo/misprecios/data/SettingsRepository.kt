@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "misprecios_settings")
@@ -31,6 +32,7 @@ class SettingsRepository(private val context: Context) {
         val FAST_INTERVAL = intPreferencesKey("fast_interval_minutes")
         val BACKGROUND_INTERVAL = intPreferencesKey("background_interval_minutes")
         val NOTIFY_ONLY_ON_DROP = booleanPreferencesKey("notify_only_on_drop")
+        val BATTERY_PROMPT_SHOWN = booleanPreferencesKey("battery_prompt_shown")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -56,5 +58,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setNotifyOnlyOnDrop(value: Boolean) {
         context.dataStore.edit { it[Keys.NOTIFY_ONLY_ON_DROP] = value }
+    }
+
+    /** Si ya se mostró el aviso de batería del primer arranque (se muestra una sola vez). */
+    suspend fun wasBatteryPromptShown(): Boolean =
+        context.dataStore.data.map { it[Keys.BATTERY_PROMPT_SHOWN] ?: false }.first()
+
+    suspend fun setBatteryPromptShown() {
+        context.dataStore.edit { it[Keys.BATTERY_PROMPT_SHOWN] = true }
     }
 }
