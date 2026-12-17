@@ -12,16 +12,26 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      # JDK 17 para los tests del scraper (desktop usa jvmToolchain(17));
+      # JDK 21 queda como predeterminado para compilar el APK.
+      - name: Set up JDK 17 y 21
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "21"
+          java-version: |
+            17
+            21
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      # Los tests de shared/scraper se corren desde el proyecto desktop/.
+      # Si fallan, no se compila el APK.
+      - name: Run scraper tests
+        working-directory: desktop
+        run: gradle test --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
