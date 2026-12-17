@@ -3,6 +3,15 @@ package com.rodrigo.misprecios.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Modelo de producto común a Android y escritorio.
+ *
+ * Las anotaciones de Room solo las usa la app Android (para su base de datos); en escritorio
+ * se compilan con `room-common` como dependencia de solo compilación y no tienen ningún efecto.
+ *
+ * Importante: no cambiar el orden ni los nombres de los campos sin agregar una migración de
+ * Room en AppDatabase, porque Room compara el esquema con la base ya instalada en el celular.
+ */
 @Entity(tableName = "products")
 data class Product(
     @PrimaryKey(autoGenerate = true)
@@ -16,6 +25,7 @@ data class Product(
     val previousPrice: Double?,
     val currencySymbol: String,
     val lastCheckedAt: Long,
+    /** Columna heredada de la base de Android (sin uso: el ajuste real está en Ajustes). */
     val notifyOnlyOnDrop: Boolean = false,
     val inStock: Boolean = true,
     val outOfStockKeyword: String? = null,
@@ -26,4 +36,13 @@ data class Product(
      * si la revisión siguiente lo confirma; así se evitan alertas falsas por lecturas erróneas.
      */
     val suspectPrice: Double? = null
+)
+
+@Entity(tableName = "price_history")
+data class PriceHistoryEntry(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val productId: Long,
+    val price: Double,
+    val checkedAt: Long
 )

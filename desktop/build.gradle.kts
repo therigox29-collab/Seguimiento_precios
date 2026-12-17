@@ -40,16 +40,28 @@ dependencies {
 
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
 
+    // El modelo de producto (shared/core) lleva anotaciones de Room para la app Android.
+    // En escritorio solo hacen falta para compilar; no se empaquetan ni se usan.
+    compileOnly("androidx.room:room-common:2.6.1")
+
     testImplementation(kotlin("test"))
 }
 
 kotlin {
     jvmToolchain(17)
 
-    // El scraper de precios (y sus tests) es compartido con la app Android: shared/scraper.
+    // Código compartido con la app Android (y sus tests):
+    // - shared/scraper: el scraper de precios.
+    // - shared/core: modelo de producto, copia de seguridad JSON y detección de cambios de precio.
     sourceSets {
-        named("main") { kotlin.srcDir("../shared/scraper/src/main/kotlin") }
-        named("test") { kotlin.srcDir("../shared/scraper/src/test/kotlin") }
+        named("main") {
+            kotlin.srcDir("../shared/scraper/src/main/kotlin")
+            kotlin.srcDir("../shared/core/src/main/kotlin")
+        }
+        named("test") {
+            kotlin.srcDir("../shared/scraper/src/test/kotlin")
+            kotlin.srcDir("../shared/core/src/test/kotlin")
+        }
     }
 }
 

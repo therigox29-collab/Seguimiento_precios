@@ -77,6 +77,12 @@ app/src/main/java/com/rodrigo/misprecios/
 shared/scraper/   Scraper de precios (OkHttp + Jsoup), compartido por Android y escritorio
   src/main/...    PriceScraper (estrategias), PriceParser (formatos de precio y monedas)
   src/test/...    Tests con HTML de ejemplo (se corren con `gradle test` dentro de desktop/)
+
+shared/core/      Lógica común a Android y escritorio (cada app la compila como parte suya)
+  data/Product.kt              Modelo de producto e historial (con anotaciones de Room)
+  data/BackupJson.kt           Copia de seguridad JSON (mismo formato en las dos apps)
+  data/PriceChangeDetector.kt  Qué cambió al revisar un producto y si hay que avisar
+  src/test/...                 Tests (también se corren con `gradle test` dentro de desktop/)
 ```
 
 ### Cómo detecta el precio
