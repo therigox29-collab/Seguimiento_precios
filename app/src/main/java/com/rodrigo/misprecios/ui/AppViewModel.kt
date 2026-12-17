@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrigo.misprecios.data.AppSettings
+import com.rodrigo.misprecios.data.BackupResult
 import com.rodrigo.misprecios.data.PriceHistoryEntry
 import com.rodrigo.misprecios.data.Product
 import com.rodrigo.misprecios.data.ProductRepository
@@ -89,10 +90,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Importa productos desde el contenido de un archivo de respaldo (JSON). */
-    fun importBackup(json: String, onResult: (ProductRepository.BackupResult) -> Unit) {
+    fun importBackup(json: String, onResult: (BackupResult) -> Unit) {
         viewModelScope.launch {
             val result = runCatching { repository.importBackupJson(json) }
-                .getOrElse { ProductRepository.BackupResult(imported = 0, skipped = 0) }
+                .getOrElse { BackupResult(imported = 0, skipped = 0) }
             onResult(result)
         }
     }
