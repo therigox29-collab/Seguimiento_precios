@@ -1,6 +1,8 @@
 package com.rodrigo.misprecios.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rodrigo.misprecios.BuildInfo
 import com.rodrigo.misprecios.data.Repository
 import com.rodrigo.misprecios.data.SettingsStore
 import kotlinx.coroutines.launch
@@ -63,7 +67,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Card(
@@ -220,6 +228,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            // Versión instalada: sirve para confirmar que la app que tenés es la de la última
+            // compilación de GitHub Actions (coincide con el nombre del archivo descargado).
+            Text(
+                "Mis Precios ${BuildInfo.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 8.dp),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

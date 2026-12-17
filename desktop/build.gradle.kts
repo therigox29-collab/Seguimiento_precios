@@ -7,7 +7,25 @@ plugins {
 }
 
 group = "com.rodrigo.misprecios"
-version = "1.0.0"
+
+// Igual que en la app Android: cada compilación en GitHub Actions trae el número de
+// ejecución (GITHUB_RUN_NUMBER) y el hash del commit (GITHUB_SHA). Con eso armamos una
+// versión única por build, que se muestra en Ajustes para saber qué versión está instalada.
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val ciShortSha = System.getenv("GITHUB_SHA")?.take(7)
+
+val appVersionName = if (ciRunNumber != null && ciShortSha != null) {
+    "1.0-build$ciRunNumber ($ciShortSha)"
+} else {
+    "1.0-dev"
+}
+
+// El instalador de Windows (MSI/EXE) exige una versión numérica MAYOR.MENOR.BUILD, con el
+// último número hasta 65535. Usamos el número de ejecución para que cada build sea mayor
+// que la anterior y Windows la reconozca como actualización.
+val appPackageVersion = "1.0.${(ciRunNumber ?: 0).coerceIn(0, 65535)}"
+
+version = appPackageVersion
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -35,6 +53,30 @@ kotlin {
     }
 }
 
+// Genera un archivo Kotlin con la versión (como el BuildConfig de Android), para poder
+// mostrarla dentro de la app.
+val generateBuildInfo by tasks.registering {
+    val outputDir = layout.buildDirectory.dir("generated/buildinfo/kotlin")
+    val versionName = appVersionName
+    inputs.property("versionName", versionName)
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().file("com/rodrigo/misprecios/BuildInfo.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            |package com.rodrigo.misprecios
+            |
+            |object BuildInfo {
+            |    const val VERSION_NAME = "$versionName"
+            |}
+            |""".trimMargin()
+        )
+    }
+}
+
+kotlin.sourceSets.named("main") { kotlin.srcDir(generateBuildInfo) }
+
 tasks.test {
     useJUnitPlatform()
 }
@@ -46,7 +88,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "MisPrecios"
-            packageVersion = "1.0.0"
+            packageVersion = appPackageVersion
 
             // El set de módulos automático de Compose Desktop no incluye java.sql,
             // que es lo que usa sqlite-jdbc para hablar con la base de datos local.
