@@ -50,7 +50,7 @@ class PriceCheckForegroundService : Service() {
         loopJob?.cancel()
         loopJob = scope.launch {
             while (true) {
-                runCatching { repository.checkAllPrices() }
+                runCatching { repository.checkAllPrices(auto = true) }
                 delay(intervalMinutes * 60_000L)
             }
         }

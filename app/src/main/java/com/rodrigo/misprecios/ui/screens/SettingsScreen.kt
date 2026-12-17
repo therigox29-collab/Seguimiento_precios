@@ -45,6 +45,8 @@ import com.rodrigo.misprecios.ui.AppViewModel
 import com.rodrigo.misprecios.ui.theme.ErrorRed
 import com.rodrigo.misprecios.ui.theme.SuccessGreen
 import com.rodrigo.misprecios.util.isIgnoringBatteryOptimizations
+import com.rodrigo.misprecios.util.isXiaomiFamily
+import com.rodrigo.misprecios.util.openAutostartSettings
 import com.rodrigo.misprecios.util.requestIgnoreBatteryOptimizations
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -54,6 +56,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(viewModel: AppViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsState()
+    val diagnostics by viewModel.diagnostics.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var batteryExempt by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
@@ -218,6 +221,58 @@ fun SettingsScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                             valueRange = 15f..120f,
                             steps = 6
                         )
+                    }
+                }
+            }
+
+            // Diagnóstico: cuándo corrió el último chequeo y qué falló.
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("🩺 Último chequeo", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (diagnostics.lastAutoCheckAt == 0L) {
+                            "Automático: todavía no corrió nunca."
+                        } else {
+                            "Automático: ${timeAgo(diagnostics.lastAutoCheckAt)}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    if (diagnostics.lastCheckAt != 0L) {
+                        Text(
+                            "Último (${if (diagnostics.lastCheckWasAuto) "automático" else "con ↻"}): " +
+                                "${timeAgo(diagnostics.lastCheckAt)} · ${diagnostics.okCount} bien, " +
+                                "${diagnostics.failedCount} con error",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    if (diagnostics.errors.isNotBlank()) {
+                        Text(
+                            diagnostics.errors,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRed,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    if (isXiaomiFamily()) {
+                        Text(
+                            "En Xiaomi / Redmi / POCO, además de la batería hay que activar " +
+                                "\"Inicio automático\" para que el chequeo corra con la app cerrada.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                        )
+                        Button(
+                            onClick = { openAutostartSettings(context) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Abrir Inicio automático")
+                        }
                     }
                 }
             }

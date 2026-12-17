@@ -27,3 +27,27 @@ fun requestIgnoreBatteryOptimizations(context: Context) {
         runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
     }
 }
+
+/** true en celulares Xiaomi / Redmi / POCO, que además piden permiso de "Inicio automático". */
+fun isXiaomiFamily(): Boolean {
+    val maker = android.os.Build.MANUFACTURER.lowercase()
+    return maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco")
+}
+
+/**
+ * Abre la pantalla de "Inicio automático" de Xiaomi (MIUI / HyperOS). Sin ese permiso el
+ * sistema puede no dejar correr el chequeo en segundo plano aunque la batería esté sin
+ * restricciones. Si no se puede abrir, cae a la información de la app.
+ */
+fun openAutostartSettings(context: Context) {
+    val autostart = Intent().setClassName(
+        "com.miui.securitycenter",
+        "com.miui.permcenter.autostart.AutoStartManagementActivity"
+    )
+    val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.parse("package:${context.packageName}")
+    }
+    runCatching { context.startActivity(autostart) }.onFailure {
+        runCatching { context.startActivity(appDetails) }
+    }
+}

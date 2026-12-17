@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -25,6 +27,23 @@ data class AppSettings(
     val notifyOnlyOnDrop: Boolean = true
 )
 
+/**
+ * Resultado de la última revisión de precios, para poder ver desde la app si el chequeo
+ * automático está corriendo y qué tiendas fallan (antes los errores se descartaban en
+ * silencio y solo se veía "hace 1 d").
+ */
+data class CheckDiagnostics(
+    /** Última revisión de cualquier tipo (automática o con el botón ↻). 0 = nunca. */
+    val lastCheckAt: Long = 0,
+    val lastCheckWasAuto: Boolean = false,
+    val okCount: Int = 0,
+    val failedCount: Int = 0,
+    /** Una línea por producto que falló: "Alias: motivo". */
+    val errors: String = "",
+    /** Última revisión hecha por el chequeo automático (WorkManager o modo rápido). 0 = nunca. */
+    val lastAutoCheckAt: Long = 0
+)
+
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -33,6 +52,12 @@ class SettingsRepository(private val context: Context) {
         val BACKGROUND_INTERVAL = intPreferencesKey("background_interval_minutes")
         val NOTIFY_ONLY_ON_DROP = booleanPreferencesKey("notify_only_on_drop")
         val BATTERY_PROMPT_SHOWN = booleanPreferencesKey("battery_prompt_shown")
+        val LAST_CHECK_AT = longPreferencesKey("last_check_at")
+        val LAST_CHECK_AUTO = booleanPreferencesKey("last_check_auto")
+        val LAST_CHECK_OK = intPreferencesKey("last_check_ok")
+        val LAST_CHECK_FAILED = intPreferencesKey("last_check_failed")
+        val LAST_CHECK_ERRORS = stringPreferencesKey("last_check_errors")
+        val LAST_AUTO_CHECK_AT = longPreferencesKey("last_auto_check_at")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -66,5 +91,27 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setBatteryPromptShown() {
         context.dataStore.edit { it[Keys.BATTERY_PROMPT_SHOWN] = true }
+    }
+
+    val diagnosticsFlow: Flow<CheckDiagnostics> = context.dataStore.data.map { prefs ->
+        CheckDiagnostics(
+            lastCheckAt = prefs[Keys.LAST_CHECK_AT] ?: 0,
+            lastCheckWasAuto = prefs[Keys.LAST_CHECK_AUTO] ?: false,
+            okCount = prefs[Keys.LAST_CHECK_OK] ?: 0,
+            failedCount = prefs[Keys.LAST_CHECK_FAILED] ?: 0,
+            errors = prefs[Keys.LAST_CHECK_ERRORS] ?: "",
+            lastAutoCheckAt = prefs[Keys.LAST_AUTO_CHECK_AT] ?: 0
+        )
+    }
+
+    suspend fun saveCheckResult(at: Long, auto: Boolean, ok: Int, failed: Int, errors: String) {
+        context.dataStore.edit {
+            it[Keys.LAST_CHECK_AT] = at
+            it[Keys.LAST_CHECK_AUTO] = auto
+            it[Keys.LAST_CHECK_OK] = ok
+            it[Keys.LAST_CHECK_FAILED] = failed
+            it[Keys.LAST_CHECK_ERRORS] = errors
+            if (auto) it[Keys.LAST_AUTO_CHECK_AT] = at
+        }
     }
 }
