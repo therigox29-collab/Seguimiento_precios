@@ -147,7 +147,8 @@ class ProductRepository(context: Context) {
                     currencySymbol = updated.currencySymbol,
                     productUrl = updated.url
                 )
-                null -> Unit
+                // El aviso de texto vigilado viaja aparte, en outcome.watchAlert.
+                is PriceAlert.WatchTextAppeared, null -> Unit
             }
             outcome.watchAlert?.let { watch ->
                 notificationHelper.showWatchTextNotification(
