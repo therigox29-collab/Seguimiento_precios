@@ -95,6 +95,20 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            OutlinedTextField(
+                value = watchText,
+                onValueChange = { watchText = it },
+                label = { Text("Avisarme si aparece este texto (opcional)") },
+                placeholder = { Text("Ej: cupón") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                WATCH_TEXT_HELP,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             Button(
                 onClick = { viewModel.previewUrl(url, priceSelector) },
                 enabled = url.isNotBlank() && previewState !is AppViewModel.PreviewState.Loading,
@@ -178,20 +192,6 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
                         "Si la detección automática no funciona para esta tienda, escribí acá " +
                             "la frase exacta que la página muestra cuando no hay stock. Mientras " +
                             "esa frase esté en la página, la app va a marcar el producto como agotado.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    OutlinedTextField(
-                        value = watchText,
-                        onValueChange = { watchText = it },
-                        label = { Text("Avisarme si aparece este texto (opcional)") },
-                        placeholder = { Text("Ej: cupón") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Text(
-                        WATCH_TEXT_HELP,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
