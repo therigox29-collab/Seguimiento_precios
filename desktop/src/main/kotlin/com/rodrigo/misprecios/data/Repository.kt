@@ -22,7 +22,8 @@ object Repository {
         alias: String,
         scraped: ScrapedProduct,
         outOfStockKeyword: String? = null,
-        priceSelector: String? = null
+        priceSelector: String? = null,
+        watchText: String? = null
     ): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val product = Product(
@@ -37,7 +38,9 @@ object Repository {
             lastCheckedAt = now,
             inStock = scraped.inStock,
             outOfStockKeyword = outOfStockKeyword?.trim()?.ifBlank { null },
-            priceSelector = priceSelector?.trim()?.ifBlank { null }
+            priceSelector = priceSelector?.trim()?.ifBlank { null },
+            // Empieza en "no encontrado": si el texto ya está, la primera revisión avisa.
+            watchText = watchText?.trim()?.ifBlank { null }
         )
         val id = Database.insertProduct(product)
         Database.insertHistory(PriceHistoryEntry(productId = id, price = scraped.price, checkedAt = now))
@@ -54,15 +57,22 @@ object Repository {
         url: String,
         alias: String,
         outOfStockKeyword: String,
-        priceSelector: String
+        priceSelector: String,
+        watchText: String = ""
     ): Unit = withContext(Dispatchers.IO) {
         val existing = Database.getProduct(productId) ?: return@withContext
+        val newWatchText = watchText.trim().ifBlank { null }
         val updated = existing.copy(
             url = url.trim().ifBlank { existing.url },
             alias = alias.trim().ifBlank { existing.alias },
             outOfStockKeyword = outOfStockKeyword.trim().ifBlank { null },
-            priceSelector = priceSelector.trim().ifBlank { null }
-        )
+            priceSelector = priceSelector.trim().ifBlank { null },
+            watchText = newWatchText
+        ).let {
+            // Si cambió el texto vigilado, se olvida el estado anterior para avisar de nuevo.
+            if (it.watchText == existing.watchText) it
+            else it.copy(watchTextFound = false, watchTextSnippet = null)
+        }
         Database.updateProduct(updated)
     }
 
@@ -104,7 +114,7 @@ object Repository {
 
         for (product in products) {
             val scraped = runCatching {
-                PriceScraper.fetch(product.url, product.outOfStockKeyword, product.priceSelector)
+                PriceScraper.fetch(product.url, product.outOfStockKeyword, product.priceSelector, product.watchText)
             }.getOrNull() ?: continue
 
             val outcome = PriceChangeDetector.evaluate(product, scraped, notifyOnlyOnDrop)
@@ -130,6 +140,14 @@ object Repository {
                     productUrl = updated.url
                 )
                 null -> Unit
+            }
+            outcome.watchAlert?.let { watch ->
+                NotificationHelper.showWatchTextNotification(
+                    productName = updated.alias,
+                    watchText = watch.watchText,
+                    snippet = watch.snippet,
+                    productUrl = updated.url
+                )
             }
         }
         changedCount

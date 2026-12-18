@@ -59,10 +59,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         alias: String,
         scraped: ScrapedProduct,
         outOfStockKeyword: String = "",
-        priceSelector: String = ""
+        priceSelector: String = "",
+        watchText: String = ""
     ) {
         viewModelScope.launch {
-            repository.addProduct(url, alias, scraped, outOfStockKeyword, priceSelector)
+            repository.addProduct(url, alias, scraped, outOfStockKeyword, priceSelector, watchText)
             _previewState.value = PreviewState.Idle
         }
     }
@@ -73,10 +74,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         url: String,
         alias: String,
         outOfStockKeyword: String,
-        priceSelector: String
+        priceSelector: String,
+        watchText: String = ""
     ) {
         viewModelScope.launch {
-            repository.updateProductFields(productId, url, alias, outOfStockKeyword, priceSelector)
+            repository.updateProductFields(productId, url, alias, outOfStockKeyword, priceSelector, watchText)
         }
     }
 

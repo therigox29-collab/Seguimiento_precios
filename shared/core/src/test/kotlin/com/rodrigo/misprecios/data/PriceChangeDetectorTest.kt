@@ -83,4 +83,61 @@ class PriceChangeDetectorTest {
         assertNull(out.historyEntry)
         assertNull(out.alert)
     }
+
+    // ---------------------------------------------------------------------------------
+    // Texto vigilado (cupones)
+    // ---------------------------------------------------------------------------------
+
+    private fun watched(found: Boolean = false) = product().copy(watchText = "cupón", watchTextFound = found)
+
+    @Test
+    fun avisaCuandoApareceElCupon() {
+        val out = PriceChangeDetector.evaluate(
+            watched(), scraped(100.0).copy(watchTextSnippet = "Cupón 10% OFF"), notifyOnlyOnDrop = false, now = now
+        )
+        assertEquals(PriceAlert.WatchTextAppeared("cupón", "Cupón 10% OFF"), out.watchAlert)
+        assertTrue(out.updated.watchTextFound)
+        assertEquals("Cupón 10% OFF", out.updated.watchTextSnippet)
+        assertNull(out.alert)
+    }
+
+    @Test
+    fun noRepiteElAvisoMientrasElCuponSigue() {
+        val out = PriceChangeDetector.evaluate(
+            watched(found = true), scraped(100.0).copy(watchTextSnippet = "Cupón"), notifyOnlyOnDrop = false, now = now
+        )
+        assertNull(out.watchAlert)
+        assertTrue(out.updated.watchTextFound)
+    }
+
+    @Test
+    fun cuandoDesapareceSeVuelveAAvisarLaProximaVez() {
+        val gone = PriceChangeDetector.evaluate(watched(found = true), scraped(100.0), notifyOnlyOnDrop = false, now = now)
+        assertNull(gone.watchAlert)
+        assertFalse(gone.updated.watchTextFound)
+        assertNull(gone.updated.watchTextSnippet)
+        val back = PriceChangeDetector.evaluate(
+            gone.updated, scraped(100.0).copy(watchTextSnippet = "Cupón"), notifyOnlyOnDrop = false, now = now
+        )
+        assertEquals(PriceAlert.WatchTextAppeared("cupón", "Cupón"), back.watchAlert)
+    }
+
+    @Test
+    fun cuponYBajaDePrecioEnLaMismaRevisionAvisanAmbos() {
+        val out = PriceChangeDetector.evaluate(
+            watched(), scraped(80.0).copy(watchTextSnippet = "Cupón"), notifyOnlyOnDrop = true, now = now
+        )
+        assertEquals(PriceAlert.PriceChanged(100.0, 80.0), out.alert)
+        assertEquals(PriceAlert.WatchTextAppeared("cupón", "Cupón"), out.watchAlert)
+    }
+
+    @Test
+    fun precioSospechosoIgualActualizaElCupon() {
+        val out = PriceChangeDetector.evaluate(
+            watched(), scraped(10.0).copy(watchTextSnippet = "Cupón"), notifyOnlyOnDrop = false, now = now
+        )
+        assertEquals(10.0, out.updated.suspectPrice)
+        assertTrue(out.updated.watchTextFound)
+        assertTrue(out.watchAlert != null)
+    }
 }

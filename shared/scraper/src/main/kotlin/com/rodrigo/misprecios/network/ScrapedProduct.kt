@@ -8,7 +8,12 @@ data class ScrapedProduct(
     val storeName: String,
     val inStock: Boolean = true,
     /** Qué estrategia encontró el precio (útil para entender por qué un precio sale mal). */
-    val source: PriceSource = PriceSource.UNKNOWN
+    val source: PriceSource = PriceSource.UNKNOWN,
+    /**
+     * Fragmento de la página donde apareció el texto a vigilar, o null si no apareció
+     * (o si no se pidió vigilar ningún texto).
+     */
+    val watchTextSnippet: String? = null
 )
 
 enum class PriceSource(val label: String) {
