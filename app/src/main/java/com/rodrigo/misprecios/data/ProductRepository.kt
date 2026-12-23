@@ -2,12 +2,16 @@ package com.rodrigo.misprecios.data
 
 import android.content.Context
 import com.rodrigo.misprecios.network.PriceScraper
+import com.rodrigo.misprecios.network.WebViewPageLoader
+import kotlin.coroutines.cancellation.CancellationException
 import com.rodrigo.misprecios.network.ScrapedProduct
 import com.rodrigo.misprecios.notifications.NotificationHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
 class ProductRepository(context: Context) {
+
+    private val appContext = context.applicationContext
 
     private val dao = AppDatabase.getInstance(context).productDao()
     private val notificationHelper = NotificationHelper(context)
@@ -21,7 +25,30 @@ class ProductRepository(context: Context) {
 
     /** Detecta los datos de un producto a partir de su URL, sin guardarlo todavía. */
     suspend fun preview(url: String, priceSelector: String? = null): ScrapedProduct =
-        PriceScraper.fetch(url, priceSelector = priceSelector)
+        scrape(url, priceSelector = priceSelector)
+
+    /**
+     * Lee la página con una descarga simple y, si falla (por ejemplo, Mercado Libre muestra
+     * una verificación anti-bot), la vuelve a abrir en el navegador interno del celular.
+     */
+    private suspend fun scrape(
+        url: String,
+        outOfStockKeyword: String? = null,
+        priceSelector: String? = null,
+        watchText: String? = null
+    ): ScrapedProduct {
+        val firstError = try {
+            return PriceScraper.fetch(url, outOfStockKeyword, priceSelector, watchText)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        val page = WebViewPageLoader.load(appContext, url.trim().let {
+            if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it"
+        }) ?: throw firstError
+        return PriceScraper.extractFromHtml(page.html, page.finalUrl, outOfStockKeyword, priceSelector, watchText)
+    }
 
     suspend fun addProduct(
         url: String,
@@ -120,7 +147,7 @@ class ProductRepository(context: Context) {
 
         for (product in products) {
             val scraped = runCatching {
-                PriceScraper.fetch(product.url, product.outOfStockKeyword, product.priceSelector, product.watchText)
+                scrape(product.url, product.outOfStockKeyword, product.priceSelector, product.watchText)
             }.getOrNull() ?: continue
 
             val outcome = PriceChangeDetector.evaluate(product, scraped, settings.notifyOnlyOnDrop)

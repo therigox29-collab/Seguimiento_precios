@@ -88,6 +88,24 @@ object PriceScraper {
         }
     }
 
+    /**
+     * Igual que [fetch], pero con el HTML ya descargado por otro medio (por ejemplo, el
+     * navegador interno de Android, que pasa verificaciones anti-bot que una descarga simple
+     * no pasa). [url] es la dirección final de la página, después de las redirecciones.
+     */
+    suspend fun extractFromHtml(
+        html: String,
+        url: String,
+        outOfStockKeyword: String? = null,
+        priceSelector: String? = null,
+        watchText: String? = null
+    ): ScrapedProduct = withContext(Dispatchers.IO) {
+        val doc = Jsoup.parse(html, url)
+        extract(doc, url, outOfStockKeyword, priceSelector, watchText) { apiUrl ->
+            runCatching { download(apiUrl, html = false).asText() }.getOrNull()
+        }
+    }
+
     private fun normalizeUrl(url: String): String {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) throw ScrapeException("La URL está vacía.")
@@ -871,7 +889,9 @@ object PriceScraper {
     )
     private val BOT_HTML_MARKERS = listOf(
         "cf-browser-verification", "challenge-platform", "cf-chl-", "px-captcha", "_incapsula_resource",
-        "captcha-delivery.com", "geo.captcha", "perimeterx", "akamai-challenge"
+        "captcha-delivery.com", "geo.captcha", "perimeterx", "akamai-challenge",
+        // Mercado Libre: redirige a /gz/account-verification en lugar de mostrar el producto.
+        "account-verification"
     )
 
     private fun looksLikeBotChallenge(doc: Document): Boolean {

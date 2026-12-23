@@ -300,4 +300,15 @@ class PriceScraperTest {
         assertEquals(null, scrapeWatching(html, null).watchTextSnippet)
         assertEquals(null, scrapeWatching(html, "   ").watchTextSnippet)
     }
+
+    @Test
+    fun verificacionDeMercadoLibreDaMensajeDeAntiBot() {
+        val html = """
+            <html><head><title>Mercado Libre</title>
+            <link rel="stylesheet" href="https://http2.mlstatic.com/account-verification/verification-index.css">
+            </head><body><div class="account-verification-header">Verifica tu cuenta</div></body></html>
+        """
+        val e = assertFailsWith<ScrapeException> { scrape(html, url = "https://www.mercadolibre.cl/gz/account-verification?go=x") }
+        assertTrue(e.message!!.contains("anti-bot"), e.message)
+    }
 }
