@@ -47,6 +47,7 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
     var alias by remember { mutableStateOf("") }
     var outOfStockKeyword by remember { mutableStateOf("") }
     var priceSelector by remember { mutableStateOf("") }
+    var watchText by remember { mutableStateOf("") }
     val previewState by viewModel.previewState.collectAsState()
 
     Scaffold(
@@ -90,6 +91,20 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
                 "Solo si el precio detectado sale mal: indicá qué elemento de la página tiene el " +
                     "precio (en la PC: clic derecho sobre el precio > Inspeccionar). Volvé a tocar " +
                     "\"Detectar precio\" para probarlo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = watchText,
+                onValueChange = { watchText = it },
+                label = { Text("Avisarme si aparece este texto (opcional)") },
+                placeholder = { Text("Ej: cupón") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                WATCH_TEXT_HELP,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -183,7 +198,7 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
 
                     Button(
                         onClick = {
-                            viewModel.saveProduct(url, alias, scraped, outOfStockKeyword, priceSelector)
+                            viewModel.saveProduct(url, alias, scraped, outOfStockKeyword, priceSelector, watchText)
                             onDone()
                         },
                         modifier = Modifier.fillMaxWidth()

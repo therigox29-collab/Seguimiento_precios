@@ -149,6 +149,25 @@ object NotificationHelper {
         runCatching { icon.displayMessage(title, body, TrayIcon.MessageType.INFO) }
     }
 
+    /** Apareció en la página el texto que el usuario pidió vigilar (ej: un cupón de descuento). */
+    fun showWatchTextNotification(
+        productName: String,
+        watchText: String,
+        snippet: String,
+        productUrl: String
+    ) {
+        lastUrl = productUrl
+        playChime()
+        markNeedsReview()
+
+        val icon = trayIcon ?: return
+        val title = "🎟️ ¡Apareció \"$watchText\"!"
+        val body = "$productName: $snippet\n" +
+            "(Doble clic en el ícono de la bandeja para abrir la tienda)"
+
+        runCatching { icon.displayMessage(title, body, TrayIcon.MessageType.INFO) }
+    }
+
     fun openUrl(url: String) {
         runCatching {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {

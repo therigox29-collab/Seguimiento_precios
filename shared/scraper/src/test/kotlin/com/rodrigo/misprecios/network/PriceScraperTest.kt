@@ -256,4 +256,59 @@ class PriceScraperTest {
         }
         assertTrue(e.message!!.contains("anti-bot"))
     }
+
+    // ---------------------------------------------------------------------------------
+    // Texto vigilado (cupones)
+    // ---------------------------------------------------------------------------------
+
+    private val mercadoLibreLike = """
+        <html><head><script type="application/ld+json">
+        {"@type":"Product","name":"Kit Starlink Mini","offers":{"price":112990,"priceCurrency":"CLP"}}
+        </script></head><body>
+        <header><nav><a href="/cupones">Cupones</a><a href="/ofertas">Ofertas</a></nav></header>
+        <h1>Kit Starlink Mini</h1>
+        <div class="price">$ 112.990</div>
+        %COUPON%
+        <section><h2>Productos relacionados</h2><p>Otro kit con cupón de 10% OFF</p></section>
+        <footer>Cupones · Ayuda</footer>
+        </body></html>
+    """
+
+    private fun scrapeWatching(html: String, watch: String?): ScrapedProduct = runBlocking {
+        val url = "https://www.mercadolibre.cl/up/MLCU1"
+        PriceScraper.extract(Jsoup.parse(html, url), url, watchText = watch)
+    }
+
+    @Test
+    fun cuponDebajoDelPrecioSeDetectaSinTildesNiMayusculas() {
+        val html = mercadoLibreLike.replace("%COUPON%", "<div><span>Cupón</span> <span>Aplicá 10% OFF</span></div>")
+        val p = scrapeWatching(html, "cupon")
+        val snippet = p.watchTextSnippet
+        assertTrue(snippet != null && snippet.contains("Cupón") && snippet.contains("10% OFF"), "snippet: $snippet")
+        assertEquals(112990.0, p.price)
+    }
+
+    @Test
+    fun sinCuponNoSeConfundeConMenuPieNiRelacionados() {
+        val html = mercadoLibreLike.replace("%COUPON%", "")
+        assertEquals(null, scrapeWatching(html, "cupón").watchTextSnippet)
+    }
+
+    @Test
+    fun sinTextoVigiladoNoHaySnippet() {
+        val html = mercadoLibreLike.replace("%COUPON%", "<div>Cupón 10% OFF</div>")
+        assertEquals(null, scrapeWatching(html, null).watchTextSnippet)
+        assertEquals(null, scrapeWatching(html, "   ").watchTextSnippet)
+    }
+
+    @Test
+    fun verificacionDeMercadoLibreDaMensajeDeAntiBot() {
+        val html = """
+            <html><head><title>Mercado Libre</title>
+            <link rel="stylesheet" href="https://http2.mlstatic.com/account-verification/verification-index.css">
+            </head><body><div class="account-verification-header">Verifica tu cuenta</div></body></html>
+        """
+        val e = assertFailsWith<ScrapeException> { scrape(html, url = "https://www.mercadolibre.cl/gz/account-verification?go=x") }
+        assertTrue(e.message!!.contains("anti-bot"), e.message)
+    }
 }
