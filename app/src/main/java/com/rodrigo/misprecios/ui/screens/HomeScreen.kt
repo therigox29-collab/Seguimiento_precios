@@ -28,11 +28,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,8 +62,18 @@ fun HomeScreen(
 ) {
     val products by viewModel.products.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val refreshMessage by viewModel.refreshMessage.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(refreshMessage) {
+        refreshMessage?.let {
+            snackbarHostState.showSnackbar(it, withDismissAction = true)
+            viewModel.clearRefreshMessage()
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Mis Precios", fontWeight = FontWeight.SemiBold) },
@@ -207,7 +221,7 @@ private fun StockBadge() {
     }
 }
 
-private fun timeAgo(timestampMillis: Long): String {
+internal fun timeAgo(timestampMillis: Long): String {
     val diffMillis = System.currentTimeMillis() - timestampMillis
     val minutes = TimeUnit.MILLISECONDS.toMinutes(diffMillis)
     return when {

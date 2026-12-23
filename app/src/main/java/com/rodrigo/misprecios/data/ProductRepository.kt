@@ -4,8 +4,17 @@ import android.content.Context
 import com.rodrigo.misprecios.network.PriceScraper
 import com.rodrigo.misprecios.network.ScrapedProduct
 import com.rodrigo.misprecios.notifications.NotificationHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+
+/** Resumen de una revisión de precios. */
+data class CheckReport(
+    val okCount: Int,
+    val failedCount: Int,
+    val changedCount: Int,
+    val errors: List<String>
+)
 
 class ProductRepository(context: Context) {
 
@@ -100,18 +109,30 @@ class ProductRepository(context: Context) {
     /**
      * Revisa todos los productos guardados: consulta el precio actual, lo compara con el
      * último guardado y, si cambió (precio o disponibilidad), actualiza la base y dispara
-     * una notificación. Devuelve la cantidad de productos cuyo precio cambió.
-     * La regla de qué cuenta como cambio está en [PriceChangeDetector].
+     * una notificación. La regla de qué cuenta como cambio está en [PriceChangeDetector].
+     *
+     * Guarda un resumen (cuántos se leyeron bien, cuáles fallaron y por qué) para que se
+     * pueda ver en Ajustes si el chequeo automático corre y qué tiendas dan error.
+     *
+     * @param auto true si la revisión la disparó el chequeo automático (no el botón ↻).
      */
-    suspend fun checkAllPrices(): Int {
+    suspend fun checkAllPrices(auto: Boolean): CheckReport {
         val products = dao.getAll()
         val settings = settingsSnapshot()
         var changedCount = 0
+        var okCount = 0
+        val errors = mutableListOf<String>()
 
         for (product in products) {
-            val scraped = runCatching {
+            val scraped = try {
                 PriceScraper.fetch(product.url, product.outOfStockKeyword, product.priceSelector)
-            }.getOrNull() ?: continue
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errors += "${product.alias}: ${describeError(e)}"
+                continue
+            }
+            okCount++
 
             val outcome = PriceChangeDetector.evaluate(product, scraped, settings.notifyOnlyOnDrop)
             val updated = outcome.updated
@@ -140,7 +161,27 @@ class ProductRepository(context: Context) {
                 null -> Unit
             }
         }
-        return changedCount
+
+        val report = CheckReport(okCount = okCount, failedCount = errors.size, changedCount = changedCount, errors = errors)
+        runCatching {
+            settingsRepository.saveCheckResult(
+                at = System.currentTimeMillis(),
+                auto = auto,
+                ok = okCount,
+                failed = errors.size,
+                errors = errors.joinToString("\n")
+            )
+        }
+        return report
+    }
+
+    private fun describeError(e: Exception): String {
+        val message = e.message?.takeIf { it.isNotBlank() }?.take(140)
+        return when (e) {
+            is java.net.SocketTimeoutException -> "la tienda tardó demasiado en responder"
+            is java.net.UnknownHostException -> "sin conexión a internet"
+            else -> message ?: e.javaClass.simpleName
+        }
     }
 
     private suspend fun settingsSnapshot(): AppSettings = settingsRepository.settingsFlow.first()

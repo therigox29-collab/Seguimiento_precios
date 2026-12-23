@@ -16,7 +16,7 @@ class PriceCheckWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            ProductRepository(applicationContext).checkAllPrices()
+            ProductRepository(applicationContext).checkAllPrices(auto = true)
             Result.success()
         } catch (e: Exception) {
             Result.retry()

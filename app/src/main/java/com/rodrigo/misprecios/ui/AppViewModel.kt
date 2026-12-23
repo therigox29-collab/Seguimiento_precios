@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrigo.misprecios.data.AppSettings
 import com.rodrigo.misprecios.data.BackupResult
+import com.rodrigo.misprecios.data.CheckDiagnostics
 import com.rodrigo.misprecios.data.PriceHistoryEntry
 import com.rodrigo.misprecios.data.Product
 import com.rodrigo.misprecios.data.ProductRepository
@@ -35,6 +36,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing
+
+    /** Resumen del último ↻ para mostrar en un aviso; se limpia con [clearRefreshMessage]. */
+    private val _refreshMessage = MutableStateFlow<String?>(null)
+    val refreshMessage: StateFlow<String?> = _refreshMessage
+
+    fun clearRefreshMessage() {
+        _refreshMessage.value = null
+    }
+
+    val diagnostics: StateFlow<CheckDiagnostics> = settingsRepository.diagnosticsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CheckDiagnostics())
 
     fun observeHistory(productId: Long) = repository.observeHistory(productId)
     fun observeProduct(productId: Long) = repository.observeById(productId)
@@ -107,7 +119,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
-            runCatching { repository.checkAllPrices() }
+            val report = runCatching { repository.checkAllPrices(auto = false) }.getOrNull()
+            _refreshMessage.value = when {
+                report == null -> "❌ No se pudo revisar. Probá de nuevo."
+                report.failedCount == 0 && report.okCount == 0 -> null
+                report.failedCount == 0 -> "✅ ${report.okCount} producto(s) revisados."
+                else -> "⚠️ ${report.okCount} revisados bien, ${report.failedCount} fallaron. " +
+                    "Detalle en Ajustes → Último chequeo."
+            }
             _isRefreshing.value = false
         }
     }
