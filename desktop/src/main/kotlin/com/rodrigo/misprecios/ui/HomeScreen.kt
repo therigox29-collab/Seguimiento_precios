@@ -120,6 +120,7 @@ private fun ProductRow(product: Product, onClick: () -> Unit) {
                     if (!product.inStock) {
                         StockBadge()
                     }
+                    product.watchText?.takeIf { product.watchTextFound }?.let { WatchTextBadge(it) }
                 }
                 Text(
                     "${product.storeName} · ${timeAgo(product.lastCheckedAt)}",
@@ -145,6 +146,23 @@ private fun ProductRow(product: Product, onClick: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WatchTextBadge(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(SuccessGreen.copy(alpha = 0.15f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            "🎟️ $text",
+            style = MaterialTheme.typography.labelSmall,
+            color = SuccessGreen,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
