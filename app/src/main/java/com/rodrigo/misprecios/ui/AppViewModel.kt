@@ -10,6 +10,7 @@ import com.rodrigo.misprecios.data.Product
 import com.rodrigo.misprecios.data.ProductRepository
 import com.rodrigo.misprecios.data.RefreshMode
 import com.rodrigo.misprecios.data.SettingsRepository
+import com.rodrigo.misprecios.network.LoadedPage
 import com.rodrigo.misprecios.network.ScrapedProduct
 import com.rodrigo.misprecios.service.PriceCheckForegroundService
 import com.rodrigo.misprecios.work.PriceCheckWorker
@@ -44,6 +45,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _previewState.value = try {
                 PreviewState.Success(repository.preview(url, priceSelector.ifBlank { null }))
+            } catch (e: Exception) {
+                PreviewState.Error(e.message ?: "No pudimos leer esa página")
+            }
+        }
+    }
+
+    /** Igual que [previewUrl], pero con la página que el usuario tiene abierta en el navegador de la app. */
+    fun previewPage(page: LoadedPage, priceSelector: String = "") {
+        _previewState.value = PreviewState.Loading
+        viewModelScope.launch {
+            _previewState.value = try {
+                PreviewState.Success(repository.previewFromPage(page, priceSelector.ifBlank { null }))
             } catch (e: Exception) {
                 PreviewState.Error(e.message ?: "No pudimos leer esa página")
             }

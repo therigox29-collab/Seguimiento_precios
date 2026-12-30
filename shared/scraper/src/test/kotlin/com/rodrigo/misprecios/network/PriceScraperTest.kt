@@ -302,13 +302,44 @@ class PriceScraperTest {
     }
 
     @Test
-    fun verificacionDeMercadoLibreDaMensajeDeAntiBot() {
+    fun verificacionDeMercadoLibrePideIniciarSesion() {
         val html = """
             <html><head><title>Mercado Libre</title>
             <link rel="stylesheet" href="https://http2.mlstatic.com/account-verification/verification-index.css">
             </head><body><div class="account-verification-header">Verifica tu cuenta</div></body></html>
         """
         val e = assertFailsWith<ScrapeException> { scrape(html, url = "https://www.mercadolibre.cl/gz/account-verification?go=x") }
-        assertTrue(e.message!!.contains("anti-bot"), e.message)
+        assertTrue(e.message!!.contains("iniciar sesión"), e.message)
+    }
+
+    @Test
+    fun linksDeMercadoLibreSeAbrenEnNavegador() {
+        for (url in listOf(
+            "https://meli.la/1NBdCVu", "meli.la/1NBdCVu", "https://www.mercadolibre.cl/up/MLCU5414177428",
+            "https://articulo.mercadolibre.com.ar/MLA-1", "https://www.mercadolivre.com.br/p/MLB1",
+            "https://www.mercadolibre.com/x", "https://www.mercadolibre.co.cr/x"
+        )) assertTrue(PriceScraper.prefersBrowser(url), url)
+        for (url in listOf("https://tienda.test/mercadolibre.cl", "https://nomercadolibre.cl/x", "https://mercadolibre.cl.test/x", ""))
+            assertFalse(PriceScraper.prefersBrowser(url), url)
+    }
+
+    @Test
+    fun soloLasPaginasDeIngresoCuentanComoLogin() {
+        assertTrue(PriceScraper.isLoginPage("https://www.mercadolibre.cl/gz/account-verification?go=x"))
+        assertTrue(PriceScraper.isLoginPage("https://www.mercadolibre.com/jms/mlc/lgz/login?platform_id=ml"))
+        assertFalse(PriceScraper.isLoginPage("https://www.mercadolibre.cl/up/MLCU1?go=/login"))
+        assertFalse(PriceScraper.isLoginPage("https://tienda.test/login"))
+    }
+
+    @Test
+    fun linkCortoUsaLaDireccionFinalYLaMismaTiendaConservaLaOriginal() {
+        assertEquals(
+            "https://www.mercadolibre.cl/up/MLCU1",
+            PriceScraper.effectiveUrl("https://meli.la/abc", "https://www.mercadolibre.cl/up/MLCU1")
+        )
+        assertEquals(
+            "https://tienda.test/p?variant=1",
+            PriceScraper.effectiveUrl("https://tienda.test/p?variant=1", "https://www.tienda.test/p")
+        )
     }
 }

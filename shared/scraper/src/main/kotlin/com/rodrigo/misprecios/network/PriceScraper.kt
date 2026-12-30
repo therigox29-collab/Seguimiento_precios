@@ -63,7 +63,7 @@ object PriceScraper {
         .cookieJar(MemoryCookieJar)
         .build()
 
-    private class Downloaded(val bytes: ByteArray, val charset: String?) {
+    private class Downloaded(val bytes: ByteArray, val charset: String?, val finalUrl: String) {
         fun asText(): String = String(bytes, runCatching { Charset.forName(charset ?: "UTF-8") }.getOrDefault(Charsets.UTF_8))
     }
 
@@ -82,8 +82,9 @@ object PriceScraper {
     ): ScrapedProduct = withContext(Dispatchers.IO) {
         val normalizedUrl = normalizeUrl(url)
         val page = download(normalizedUrl, html = true)
-        val doc = Jsoup.parse(ByteArrayInputStream(page.bytes), page.charset, normalizedUrl)
-        extract(doc, normalizedUrl, outOfStockKeyword, priceSelector, watchText) { apiUrl ->
+        val pageUrl = effectiveUrl(normalizedUrl, page.finalUrl)
+        val doc = Jsoup.parse(ByteArrayInputStream(page.bytes), page.charset, pageUrl)
+        extract(doc, pageUrl, outOfStockKeyword, priceSelector, watchText) { apiUrl ->
             runCatching { download(apiUrl, html = false).asText() }.getOrNull()
         }
     }
@@ -105,6 +106,37 @@ object PriceScraper {
             runCatching { download(apiUrl, html = false).asText() }.getOrNull()
         }
     }
+
+    /**
+     * Dirección a usar para interpretar la página. Los links cortos (meli.la, bit.ly...) llevan
+     * a otro sitio: ahí vale la dirección final. Dentro del mismo sitio se conserva la original,
+     * porque algunas tiendas redirigen y pierden la variante elegida (?variant=...).
+     */
+    internal fun effectiveUrl(requested: String, final: String): String {
+        val from = hostOf(requested)
+        val to = hostOf(final)
+        return if (to == null || from == to) requested else final
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+
+    /**
+     * Tiendas que suelen pedir iniciar sesión a una descarga simple: conviene abrirlas
+     * directamente en un navegador, si la plataforma tiene uno (Android).
+     */
+    fun prefersBrowser(url: String): Boolean {
+        val host = hostOf(runCatching { normalizeUrl(url) }.getOrDefault(url)) ?: return false
+        return host == "meli.la" || MERCADO_LIBRE_HOST.containsMatchIn(host)
+    }
+
+    private val MERCADO_LIBRE_HOST = Regex("(^|\\.)mercadoli(bre|vre)\\.com?(\\.[a-z]{2})?$|(^|\\.)mercadolibre\\.[a-z]{2}$")
+
+    /** Página de Mercado Libre que pide ingresar a la cuenta en lugar de mostrar el producto. */
+    fun isLoginPage(url: String): Boolean =
+        prefersBrowser(url) && LOGIN_PATHS.any { url.substringBefore('?').contains(it, ignoreCase = true) }
+
+    private val LOGIN_PATHS = listOf("/account-verification", "/lgz/", "/login", "/registration")
 
     private fun normalizeUrl(url: String): String {
         val trimmed = url.trim()
@@ -160,7 +192,9 @@ object PriceScraper {
                     when {
                         response.isSuccessful -> {
                             val body = response.body ?: throw ScrapeException("Respuesta vacía del sitio")
-                            return Downloaded(body.bytes(), body.contentType()?.charset()?.name())
+                            return Downloaded(
+                                body.bytes(), body.contentType()?.charset()?.name(), response.request.url.toString()
+                            )
                         }
                         code in RETRYABLE_CODES -> {
                             lastProblem = "error $code"
@@ -249,7 +283,12 @@ object PriceScraper {
                 ?: fromMicrodata(doc, storeName)
                 ?: fromHtmlHeuristic(doc, storeName)
                 ?: fromTextPattern(doc, storeName)
-                ?: throw if (looksLikeBotChallenge(doc)) {
+                ?: throw if (isLoginPage(url) || doc.outerHtml().contains("account-verification", ignoreCase = true)) {
+                    ScrapeException(
+                        "Mercado Libre pide iniciar sesión para mostrar este producto, así que la app " +
+                            "no pudo leer el precio."
+                    )
+                } else if (looksLikeBotChallenge(doc)) {
                     ScrapeException(
                         "La tienda mostró una verificación anti-bot (captcha / \"un momento...\") " +
                             "en lugar del producto, así que no se puede leer el precio automáticamente."
@@ -889,9 +928,7 @@ object PriceScraper {
     )
     private val BOT_HTML_MARKERS = listOf(
         "cf-browser-verification", "challenge-platform", "cf-chl-", "px-captcha", "_incapsula_resource",
-        "captcha-delivery.com", "geo.captcha", "perimeterx", "akamai-challenge",
-        // Mercado Libre: redirige a /gz/account-verification en lugar de mostrar el producto.
-        "account-verification"
+        "captcha-delivery.com", "geo.captcha", "perimeterx", "akamai-challenge"
     )
 
     private fun looksLikeBotChallenge(doc: Document): Boolean {

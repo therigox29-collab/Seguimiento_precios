@@ -1,8 +1,11 @@
 package com.rodrigo.misprecios.data
 
 import android.content.Context
+import com.rodrigo.misprecios.network.LoadedPage
 import com.rodrigo.misprecios.network.PriceScraper
+import com.rodrigo.misprecios.network.ScrapeException
 import com.rodrigo.misprecios.network.WebViewPageLoader
+import com.rodrigo.misprecios.network.withScheme
 import kotlin.coroutines.cancellation.CancellationException
 import com.rodrigo.misprecios.network.ScrapedProduct
 import com.rodrigo.misprecios.notifications.NotificationHelper
@@ -27,9 +30,14 @@ class ProductRepository(context: Context) {
     suspend fun preview(url: String, priceSelector: String? = null): ScrapedProduct =
         scrape(url, priceSelector = priceSelector)
 
+    /** Lee los datos de una página que el usuario ya tiene abierta en el navegador de la app. */
+    suspend fun previewFromPage(page: LoadedPage, priceSelector: String? = null): ScrapedProduct =
+        PriceScraper.extractFromHtml(page.html, page.finalUrl, priceSelector = priceSelector)
+
     /**
-     * Lee la página con una descarga simple y, si falla (por ejemplo, Mercado Libre muestra
-     * una verificación anti-bot), la vuelve a abrir en el navegador interno del celular.
+     * Lee la página con una descarga simple y, si falla, la vuelve a abrir en el navegador
+     * interno del celular. Mercado Libre va directo al navegador interno, que conserva la
+     * sesión que el usuario haya iniciado en la app (ver StoreBrowser).
      */
     private suspend fun scrape(
         url: String,
@@ -37,6 +45,11 @@ class ProductRepository(context: Context) {
         priceSelector: String? = null,
         watchText: String? = null
     ): ScrapedProduct {
+        if (PriceScraper.prefersBrowser(url)) {
+            val page = WebViewPageLoader.load(appContext, withScheme(url))
+                ?: throw ScrapeException("La página de Mercado Libre tardó demasiado en abrir. Probá de nuevo.")
+            return PriceScraper.extractFromHtml(page.html, page.finalUrl, outOfStockKeyword, priceSelector, watchText)
+        }
         val firstError = try {
             return PriceScraper.fetch(url, outOfStockKeyword, priceSelector, watchText)
         } catch (e: CancellationException) {
@@ -44,9 +57,7 @@ class ProductRepository(context: Context) {
         } catch (e: Exception) {
             e
         }
-        val page = WebViewPageLoader.load(appContext, url.trim().let {
-            if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it"
-        }) ?: throw firstError
+        val page = WebViewPageLoader.load(appContext, withScheme(url)) ?: throw firstError
         return PriceScraper.extractFromHtml(page.html, page.finalUrl, outOfStockKeyword, priceSelector, watchText)
     }
 
