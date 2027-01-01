@@ -30,16 +30,27 @@ Tocalo, y arrastrá **todo el contenido** de la carpeta descomprimida (incluida 
 > explorador de archivos — en algunos sistemas las carpetas que empiezan con punto están
 > ocultas por defecto.
 
-### 4. Esperar a que se compile
+### 4. Cargar la clave de firma (una sola vez)
+El APK se firma con una clave privada que **no está en el repo**. En **Settings > Secrets and
+variables > Actions** tienen que existir estos dos secretos:
+
+- `ANDROID_KEYSTORE_BASE64`: el archivo de la clave (PKCS12, alias `misprecios`) en base64.
+- `ANDROID_KEYSTORE_PASSWORD`: su contraseña.
+
+Guardá una copia de la clave y la contraseña fuera de GitHub. Si se pierden, las versiones
+nuevas no se pueden instalar encima de la anterior: hay que desinstalar, y eso borra los datos
+(exportá antes una copia desde Ajustes).
+
+### 5. Esperar a que se compile
 - Andá a la pestaña **Actions** de tu repositorio
 - Vas a ver un workflow llamado **Build APK** corriendo (círculo amarillo). Tarda entre 3 y 6
   minutos.
 - Cuando termine (tilde verde ✅), tocalo, y abajo de todo vas a ver un archivo para descargar
-  llamado **MisPrecios-debug-apk** (es un .zip que contiene el .apk adentro).
+  llamado **MisPrecios-build…** (es un .zip que contiene el .apk adentro).
 
-### 5. Instalar en tu teléfono
+### 6. Instalar en tu teléfono
 - Descargá ese .zip en tu celular (o pasalo desde la PC por cable, Drive, WhatsApp, etc.)
-- Descomprimilo, vas a tener `app-debug.apk`
+- Descomprimilo, vas a tener `MisPrecios-build….apk`
 - Tocalo para instalar. Android te va a pedir permiso para "instalar apps de orígenes
   desconocidos" la primera vez — es normal, aceptalo solo para este archivo.
 
@@ -106,6 +117,7 @@ abajo o se triplica, la app espera a que la revisión siguiente lo confirme ante
   (closed testing) antes de habilitar producción.
 - Para monetizar con anuncios hay que integrar el SDK de AdMob (no incluido todavía en este
   proyecto) y, si tenés usuarios en Europa/UK, sumar el SDK de consentimiento (Google UMP).
-- El foreground service ya está declarado con tipo `dataSync` en el manifest, tal como pide
-  Android 14+, pero conviene revisar la política de Play Console sobre foreground services
+- El foreground service está declarado con tipo `specialUse` (el tipo `dataSync` se corta a las
+  6 horas por día desde Android 15). Play Store pide justificar ese tipo, así que
+  conviene revisar la política de Play Console sobre foreground services
   antes de publicar.

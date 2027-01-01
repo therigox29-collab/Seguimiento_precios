@@ -128,6 +128,28 @@ fun ProductDetailScreen(
                 }
             }
 
+            currentProduct.watchText?.let { watched ->
+                val found = currentProduct.watchTextFound
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (found) SuccessGreen.copy(alpha = 0.15f)
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        if (found) "🎟️ \"$watched\" está en la página: ${currentProduct.watchTextSnippet ?: ""}"
+                        else "Vigilando \"$watched\": no aparece por ahora",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (found) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (found) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+            }
+
             Text(
                 "${currentProduct.currencySymbol}${format.format(currentProduct.currentPrice)}",
                 style = MaterialTheme.typography.headlineLarge,

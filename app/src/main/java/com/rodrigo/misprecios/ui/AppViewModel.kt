@@ -10,6 +10,7 @@ import com.rodrigo.misprecios.data.Product
 import com.rodrigo.misprecios.data.ProductRepository
 import com.rodrigo.misprecios.data.RefreshMode
 import com.rodrigo.misprecios.data.SettingsRepository
+import com.rodrigo.misprecios.network.LoadedPage
 import com.rodrigo.misprecios.network.ScrapedProduct
 import com.rodrigo.misprecios.service.PriceCheckForegroundService
 import com.rodrigo.misprecios.work.PriceCheckWorker
@@ -50,6 +51,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Igual que [previewUrl], pero con la página que el usuario tiene abierta en el navegador de la app. */
+    fun previewPage(page: LoadedPage, priceSelector: String = "") {
+        _previewState.value = PreviewState.Loading
+        viewModelScope.launch {
+            _previewState.value = try {
+                PreviewState.Success(repository.previewFromPage(page, priceSelector.ifBlank { null }))
+            } catch (e: Exception) {
+                PreviewState.Error(e.message ?: "No pudimos leer esa página")
+            }
+        }
+    }
+
     fun resetPreview() {
         _previewState.value = PreviewState.Idle
     }
@@ -59,10 +72,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         alias: String,
         scraped: ScrapedProduct,
         outOfStockKeyword: String = "",
-        priceSelector: String = ""
+        priceSelector: String = "",
+        watchText: String = ""
     ) {
         viewModelScope.launch {
-            repository.addProduct(url, alias, scraped, outOfStockKeyword, priceSelector)
+            repository.addProduct(url, alias, scraped, outOfStockKeyword, priceSelector, watchText)
             _previewState.value = PreviewState.Idle
         }
     }
@@ -73,10 +87,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         url: String,
         alias: String,
         outOfStockKeyword: String,
-        priceSelector: String
+        priceSelector: String,
+        watchText: String = ""
     ) {
         viewModelScope.launch {
-            repository.updateProductFields(productId, url, alias, outOfStockKeyword, priceSelector)
+            repository.updateProductFields(productId, url, alias, outOfStockKeyword, priceSelector, watchText)
         }
     }
 
