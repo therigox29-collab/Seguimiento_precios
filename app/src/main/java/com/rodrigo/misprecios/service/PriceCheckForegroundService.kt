@@ -19,6 +19,9 @@ import kotlinx.coroutines.launch
  * Modo rápido: mientras este servicio está vivo, revisa los precios cada
  * [EXTRA_INTERVAL_MINUTES] minutos (mínimo 1). Requiere notificación fija por
  * requisito de Android para foreground services.
+ *
+ * Es de tipo "specialUse" y no "dataSync" porque, desde Android 15, los servicios dataSync
+ * se cortan a las 6 horas por día y el modo rápido dejaría de revisar.
  */
 class PriceCheckForegroundService : Service() {
 
@@ -42,7 +45,7 @@ class PriceCheckForegroundService : Service() {
             this,
             NotificationHelper.SERVICE_NOTIFICATION_ID,
             notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         )
 
         // Si ya había un ciclo corriendo (por ejemplo, el usuario cambió el intervalo),

@@ -25,7 +25,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
 
       # Los tests de shared/scraper se corren desde el proyecto desktop/.
       # Si fallan, no se compila el APK.
@@ -33,19 +33,37 @@ jobs:
         working-directory: desktop
         run: gradle test --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build release APK (sin firmar)
+        run: gradle assembleRelease --no-daemon
 
-      - name: Rename APK with build number
+      # La clave de firma vive solo en los secretos del repositorio. Se escribe en una carpeta
+      # temporal, se usa y se borra; Gradle nunca la ve.
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::El código compila, pero falta la clave de firma. Cargá los secretos ANDROID_KEYSTORE_BASE64 y ANDROID_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
           SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
           APK_NAME="MisPrecios-build${{ github.run_number }}-${SHORT_SHA}"
-          mkdir -p app/build/outputs/apk/debug/renamed
-          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/renamed/${APK_NAME}.apk"
+          KEYSTORE="$RUNNER_TEMP/misprecios.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$KEYSTORE"
+
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          mkdir -p dist
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias misprecios \
+            --ks-pass env:KEYSTORE_PASSWORD --out "dist/${APK_NAME}.apk" \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          # Muestra la huella pública del certificado (no es secreta).
+          "$APKSIGNER" verify --print-certs "dist/${APK_NAME}.apk"
           echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APK_NAME }}
-          path: app/build/outputs/apk/debug/renamed/${{ env.APK_NAME }}.apk
+          path: dist/${{ env.APK_NAME }}.apk

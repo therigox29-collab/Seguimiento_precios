@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.rodrigo.misprecios"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.rodrigo.misprecios"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
 
         // Cada compilación en GitHub Actions trae automáticamente el número de ejecución
         // (GITHUB_RUN_NUMBER) y el hash del commit (GITHUB_SHA). Los usamos para armar un
@@ -29,29 +29,16 @@ android {
         }
     }
 
-    // Firma fija para las compilaciones de depuración (debug). Sin esto, cada máquina que
-    // compila (incluyendo cada ejecución de GitHub Actions, que arranca de cero) genera una
-    // llave de firma distinta y aleatoria. Android no deja instalar una app "actualizada" si
-    // tiene una firma distinta a la que ya está instalada: obliga a desinstalar primero, y
-    // desinstalar borra los datos guardados (los productos y el historial). Usando siempre
-    // el mismo archivo de llave (subido al repo), todas las compilaciones quedan firmadas
-    // igual y las actualizaciones futuras se instalan directo, sin perder nada.
-    signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
-
+    // Firma: el APK para instalar se compila en modo release y sale de Gradle SIN firmar. Lo
+    // firma GitHub Actions (build-apk.yml) con una clave privada guardada en los secretos del
+    // repositorio; la clave y su contraseña nunca van al repo. Las compilaciones debug usan la
+    // clave de prueba de cada máquina y solo sirven para desarrollo.
     buildTypes {
         release {
             isMinifyEnabled = false
         }
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
