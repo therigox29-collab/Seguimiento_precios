@@ -53,6 +53,7 @@ fun AddProductScreen(onDone: () -> Unit) {
     var alias by remember { mutableStateOf("") }
     var outOfStockKeyword by remember { mutableStateOf("") }
     var priceSelector by remember { mutableStateOf("") }
+    var watchText by remember { mutableStateOf("") }
     var previewState by remember { mutableStateOf<PreviewState>(PreviewState.Idle) }
     val scope = rememberCoroutineScope()
 
@@ -93,6 +94,20 @@ fun AddProductScreen(onDone: () -> Unit) {
                 "Solo si el precio detectado sale mal: indicá qué elemento de la página tiene el " +
                     "precio (clic derecho sobre el precio en el navegador > Inspeccionar). Volvé a tocar " +
                     "\"Detectar precio\" para probarlo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = watchText,
+                onValueChange = { watchText = it },
+                label = { Text("Avisarme si aparece este texto (opcional)") },
+                placeholder = { Text("Ej: cupón") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                WATCH_TEXT_HELP,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -181,7 +196,7 @@ fun AddProductScreen(onDone: () -> Unit) {
                     Button(
                         onClick = {
                             scope.launch {
-                                Repository.addProduct(url, alias, scraped, outOfStockKeyword, priceSelector)
+                                Repository.addProduct(url, alias, scraped, outOfStockKeyword, priceSelector, watchText)
                                 requestRefresh()
                                 onDone()
                             }
