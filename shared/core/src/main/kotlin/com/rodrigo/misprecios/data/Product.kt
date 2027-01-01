@@ -35,7 +35,16 @@ data class Product(
      * Precio "sospechoso" visto en la última revisión (cambio demasiado brusco). Solo se acepta
      * si la revisión siguiente lo confirma; así se evitan alertas falsas por lecturas erróneas.
      */
-    val suspectPrice: Double? = null
+    val suspectPrice: Double? = null,
+    /**
+     * Texto a vigilar en la página (ej: "cupón"). Si aparece, se avisa al usuario. Sirve para
+     * cosas que no son el precio, como un cupón de descuento que aparece de vez en cuando.
+     */
+    val watchText: String? = null,
+    /** Si [watchText] estaba en la página en la última revisión. */
+    val watchTextFound: Boolean = false,
+    /** Fragmento de la página donde se encontró [watchText] la última vez (para mostrarlo). */
+    val watchTextSnippet: String? = null
 )
 
 @Entity(tableName = "price_history")

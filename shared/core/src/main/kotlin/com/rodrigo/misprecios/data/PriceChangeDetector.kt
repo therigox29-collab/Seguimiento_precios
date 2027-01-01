@@ -10,6 +10,9 @@ sealed interface PriceAlert {
 
     /** El precio cambió (y el ajuste "solo avisar si baja" permite avisar). */
     data class PriceChanged(val oldPrice: Double, val newPrice: Double) : PriceAlert
+
+    /** Apareció en la página el texto que el usuario pidió vigilar (ej: un cupón). */
+    data class WatchTextAppeared(val watchText: String, val snippet: String) : PriceAlert
 }
 
 /**
@@ -17,12 +20,15 @@ sealed interface PriceAlert {
  *
  * @property updated cómo debe quedar guardado el producto (siempre hay que guardarlo).
  * @property historyEntry nueva entrada del historial, solo si el precio cambió.
- * @property alert aviso para el usuario, o null si no corresponde avisar.
+ * @property alert aviso de precio o stock para el usuario, o null si no corresponde avisar.
+ * @property watchAlert aviso de que apareció el texto vigilado (ej: un cupón), o null. Va
+ *           aparte de [alert] porque puede coincidir con un cambio de precio en la misma revisión.
  */
 data class PriceCheckOutcome(
     val updated: Product,
     val historyEntry: PriceHistoryEntry?,
-    val alert: PriceAlert?
+    val alert: PriceAlert?,
+    val watchAlert: PriceAlert.WatchTextAppeared? = null
 ) {
     val priceChanged: Boolean get() = historyEntry != null
 }
@@ -36,6 +42,8 @@ data class PriceCheckOutcome(
  *   devuelve el mismo valor. Así una lectura equivocada no genera alertas falsas.
  * - Si vuelve a haber stock, se avisa siempre (sin importar "solo avisar si baja").
  * - Si cambia el precio, se avisa salvo que sea una subida y el usuario solo quiera bajas.
+ * - Si el producto tiene un texto a vigilar (ej: "cupón"), se avisa cuando aparece en la
+ *   página y antes no estaba. Mientras siga apareciendo no se repite el aviso.
  */
 object PriceChangeDetector {
 
@@ -44,6 +52,32 @@ object PriceChangeDetector {
         scraped: ScrapedProduct,
         notifyOnlyOnDrop: Boolean,
         now: Long = System.currentTimeMillis()
+    ): PriceCheckOutcome {
+        val base = evaluatePrice(product, scraped, notifyOnlyOnDrop, now)
+        val watchText = product.watchText?.trim()?.ifBlank { null }
+            ?: return base.copy(updated = base.updated.copy(watchTextFound = false, watchTextSnippet = null))
+
+        val snippet = scraped.watchTextSnippet
+        val found = snippet != null
+        val watchAlert = if (found && !product.watchTextFound) {
+            PriceAlert.WatchTextAppeared(watchText, snippet!!)
+        } else {
+            null
+        }
+        return base.copy(
+            updated = base.updated.copy(
+                watchTextFound = found,
+                watchTextSnippet = snippet
+            ),
+            watchAlert = watchAlert
+        )
+    }
+
+    private fun evaluatePrice(
+        product: Product,
+        scraped: ScrapedProduct,
+        notifyOnlyOnDrop: Boolean,
+        now: Long
     ): PriceCheckOutcome {
         val priceChanged = scraped.price != product.currentPrice
         if (priceChanged &&

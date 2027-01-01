@@ -33,6 +33,11 @@ jobs:
         working-directory: desktop
         run: gradle test --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64
 
+      # Abre la app sobre bases de datos de versiones anteriores. Si no las puede leer,
+      # no se compila el APK (se cerraría al abrirla en el celular).
+      - name: Run Android database tests
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Build release APK (sin firmar)
         run: gradle assembleRelease --no-daemon
 

@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,7 +50,23 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
     var alias by remember { mutableStateOf("") }
     var outOfStockKeyword by remember { mutableStateOf("") }
     var priceSelector by remember { mutableStateOf("") }
+    var watchText by remember { mutableStateOf("") }
+    var browserOpen by remember { mutableStateOf(false) }
     val previewState by viewModel.previewState.collectAsState()
+
+    if (browserOpen) {
+        StoreBrowser(
+            url = url,
+            onClose = { browserOpen = false },
+            onRead = { page ->
+                // Se sigue la página que el usuario tenía a la vista, no el link que pegó.
+                url = page.finalUrl.substringBefore('#')
+                browserOpen = false
+                viewModel.previewPage(page, priceSelector)
+            }
+        )
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -98,6 +115,20 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            OutlinedTextField(
+                value = watchText,
+                onValueChange = { watchText = it },
+                label = { Text("Avisarme si aparece este texto (opcional)") },
+                placeholder = { Text("Ej: cupón") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                WATCH_TEXT_HELP,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             Button(
                 onClick = { viewModel.previewUrl(url, priceSelector) },
                 enabled = url.isNotBlank() && previewState !is AppViewModel.PreviewState.Loading,
@@ -119,6 +150,18 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
                     Text(
                         state.message,
                         color = MaterialTheme.colorScheme.error
+                    )
+                    OutlinedButton(
+                        onClick = { browserOpen = true },
+                        enabled = url.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🌐 Abrir la página y leer el precio")
+                    }
+                    Text(
+                        "Si la tienda pide iniciar sesión, podés hacerlo ahí una sola vez.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 is AppViewModel.PreviewState.Success -> {
@@ -187,7 +230,7 @@ fun AddProductScreen(viewModel: AppViewModel, onDone: () -> Unit) {
 
                     Button(
                         onClick = {
-                            viewModel.saveProduct(url, alias, scraped, outOfStockKeyword, priceSelector)
+                            viewModel.saveProduct(url, alias, scraped, outOfStockKeyword, priceSelector, watchText)
                             onDone()
                         },
                         modifier = Modifier.fillMaxWidth()

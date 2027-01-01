@@ -47,6 +47,7 @@ fun EditProductScreen(viewModel: AppViewModel, productId: Long, onDone: () -> Un
     var alias by remember { mutableStateOf("") }
     var outOfStockKeyword by remember { mutableStateOf("") }
     var priceSelector by remember { mutableStateOf("") }
+    var watchText by remember { mutableStateOf("") }
 
     LaunchedEffect(product) {
         val current = product
@@ -55,6 +56,7 @@ fun EditProductScreen(viewModel: AppViewModel, productId: Long, onDone: () -> Un
             alias = current.alias
             outOfStockKeyword = current.outOfStockKeyword ?: ""
             priceSelector = current.priceSelector ?: ""
+            watchText = current.watchText ?: ""
             initialized = true
         }
     }
@@ -115,6 +117,20 @@ fun EditProductScreen(viewModel: AppViewModel, productId: Long, onDone: () -> Un
                 singleLine = true
             )
 
+            OutlinedTextField(
+                value = watchText,
+                onValueChange = { watchText = it },
+                label = { Text("Avisarme si aparece este texto (opcional)") },
+                placeholder = { Text("Ej: cupón") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                WATCH_TEXT_HELP,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             Text(
                 "Los cambios se aplican en la próxima revisión de este producto (automática " +
                     "o tocando \"Revisar ahora\" en la pantalla principal). El precio y el " +
@@ -125,7 +141,7 @@ fun EditProductScreen(viewModel: AppViewModel, productId: Long, onDone: () -> Un
 
             Button(
                 onClick = {
-                    viewModel.updateProductFields(productId, url, alias, outOfStockKeyword, priceSelector)
+                    viewModel.updateProductFields(productId, url, alias, outOfStockKeyword, priceSelector, watchText)
                     onDone()
                 },
                 enabled = initialized && url.isNotBlank(),
@@ -136,3 +152,8 @@ fun EditProductScreen(viewModel: AppViewModel, productId: Long, onDone: () -> Un
         }
     }
 }
+
+/** Explicación del campo "texto a vigilar", igual en las pantallas de agregar y editar. */
+internal const val WATCH_TEXT_HELP =
+    "Para avisos que no son de precio: por ejemplo, escribí \"cupón\" y la app te avisa cuando " +
+        "aparezca un cupón de descuento debajo del precio. No distingue mayúsculas ni tildes."

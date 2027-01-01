@@ -1,13 +1,20 @@
 package com.rodrigo.misprecios.data
 
 import android.content.Context
+import com.rodrigo.misprecios.network.LoadedPage
 import com.rodrigo.misprecios.network.PriceScraper
+import com.rodrigo.misprecios.network.ScrapeException
+import com.rodrigo.misprecios.network.WebViewPageLoader
+import com.rodrigo.misprecios.network.withScheme
+import kotlin.coroutines.cancellation.CancellationException
 import com.rodrigo.misprecios.network.ScrapedProduct
 import com.rodrigo.misprecios.notifications.NotificationHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
 class ProductRepository(context: Context) {
+
+    private val appContext = context.applicationContext
 
     private val dao = AppDatabase.getInstance(context).productDao()
     private val notificationHelper = NotificationHelper(context)
@@ -21,14 +28,46 @@ class ProductRepository(context: Context) {
 
     /** Detecta los datos de un producto a partir de su URL, sin guardarlo todavía. */
     suspend fun preview(url: String, priceSelector: String? = null): ScrapedProduct =
-        PriceScraper.fetch(url, priceSelector = priceSelector)
+        scrape(url, priceSelector = priceSelector)
+
+    /** Lee los datos de una página que el usuario ya tiene abierta en el navegador de la app. */
+    suspend fun previewFromPage(page: LoadedPage, priceSelector: String? = null): ScrapedProduct =
+        PriceScraper.extractFromHtml(page.html, page.finalUrl, priceSelector = priceSelector)
+
+    /**
+     * Lee la página con una descarga simple y, si falla, la vuelve a abrir en el navegador
+     * interno del celular. Mercado Libre va directo al navegador interno, que conserva la
+     * sesión que el usuario haya iniciado en la app (ver StoreBrowser).
+     */
+    private suspend fun scrape(
+        url: String,
+        outOfStockKeyword: String? = null,
+        priceSelector: String? = null,
+        watchText: String? = null
+    ): ScrapedProduct {
+        if (PriceScraper.prefersBrowser(url)) {
+            val page = WebViewPageLoader.load(appContext, withScheme(url))
+                ?: throw ScrapeException("La página de Mercado Libre tardó demasiado en abrir. Probá de nuevo.")
+            return PriceScraper.extractFromHtml(page.html, page.finalUrl, outOfStockKeyword, priceSelector, watchText)
+        }
+        val firstError = try {
+            return PriceScraper.fetch(url, outOfStockKeyword, priceSelector, watchText)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        val page = WebViewPageLoader.load(appContext, withScheme(url)) ?: throw firstError
+        return PriceScraper.extractFromHtml(page.html, page.finalUrl, outOfStockKeyword, priceSelector, watchText)
+    }
 
     suspend fun addProduct(
         url: String,
         alias: String,
         scraped: ScrapedProduct,
         outOfStockKeyword: String? = null,
-        priceSelector: String? = null
+        priceSelector: String? = null,
+        watchText: String? = null
     ): Long {
         val now = System.currentTimeMillis()
         val product = Product(
@@ -43,7 +82,9 @@ class ProductRepository(context: Context) {
             lastCheckedAt = now,
             inStock = scraped.inStock,
             outOfStockKeyword = outOfStockKeyword?.trim()?.ifBlank { null },
-            priceSelector = priceSelector?.trim()?.ifBlank { null }
+            priceSelector = priceSelector?.trim()?.ifBlank { null },
+            // Empieza en "no encontrado": si el texto ya está, la primera revisión avisa.
+            watchText = watchText?.trim()?.ifBlank { null }
         )
         val id = dao.insert(product)
         dao.insertHistory(PriceHistoryEntry(productId = id, price = scraped.price, checkedAt = now))
@@ -60,15 +101,22 @@ class ProductRepository(context: Context) {
         url: String,
         alias: String,
         outOfStockKeyword: String,
-        priceSelector: String
+        priceSelector: String,
+        watchText: String = ""
     ) {
         val existing = dao.getById(productId) ?: return
+        val newWatchText = watchText.trim().ifBlank { null }
         val updated = existing.copy(
             url = url.trim().ifBlank { existing.url },
             alias = alias.trim().ifBlank { existing.alias },
             outOfStockKeyword = outOfStockKeyword.trim().ifBlank { null },
-            priceSelector = priceSelector.trim().ifBlank { null }
-        )
+            priceSelector = priceSelector.trim().ifBlank { null },
+            watchText = newWatchText
+        ).let {
+            // Si cambió el texto vigilado, se olvida el estado anterior para avisar de nuevo.
+            if (it.watchText == existing.watchText) it
+            else it.copy(watchTextFound = false, watchTextSnippet = null)
+        }
         dao.update(updated)
     }
 
@@ -110,7 +158,7 @@ class ProductRepository(context: Context) {
 
         for (product in products) {
             val scraped = runCatching {
-                PriceScraper.fetch(product.url, product.outOfStockKeyword, product.priceSelector)
+                scrape(product.url, product.outOfStockKeyword, product.priceSelector, product.watchText)
             }.getOrNull() ?: continue
 
             val outcome = PriceChangeDetector.evaluate(product, scraped, settings.notifyOnlyOnDrop)
@@ -137,7 +185,17 @@ class ProductRepository(context: Context) {
                     currencySymbol = updated.currencySymbol,
                     productUrl = updated.url
                 )
-                null -> Unit
+                // El aviso de texto vigilado viaja aparte, en outcome.watchAlert.
+                is PriceAlert.WatchTextAppeared, null -> Unit
+            }
+            outcome.watchAlert?.let { watch ->
+                notificationHelper.showWatchTextNotification(
+                    productId = product.id,
+                    productName = updated.alias,
+                    watchText = watch.watchText,
+                    snippet = watch.snippet,
+                    productUrl = updated.url
+                )
             }
         }
         return changedCount

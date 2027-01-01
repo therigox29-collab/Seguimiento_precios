@@ -63,7 +63,7 @@ object PriceScraper {
         .cookieJar(MemoryCookieJar)
         .build()
 
-    private class Downloaded(val bytes: ByteArray, val charset: String?) {
+    private class Downloaded(val bytes: ByteArray, val charset: String?, val finalUrl: String) {
         fun asText(): String = String(bytes, runCatching { Charset.forName(charset ?: "UTF-8") }.getOrDefault(Charsets.UTF_8))
     }
 
@@ -71,19 +71,72 @@ object PriceScraper {
      * @param outOfStockKeyword frase que, si aparece en la página, marca el producto como agotado.
      * @param priceSelector selector CSS opcional (ej: ".product-info .price-final") para
      *        tiendas donde la detección automática toma un precio equivocado.
+     * @param watchText texto opcional a vigilar (ej: "cupón"); si aparece en la página, el
+     *        resultado trae en [ScrapedProduct.watchTextSnippet] el fragmento donde apareció.
      */
     suspend fun fetch(
         url: String,
         outOfStockKeyword: String? = null,
-        priceSelector: String? = null
+        priceSelector: String? = null,
+        watchText: String? = null
     ): ScrapedProduct = withContext(Dispatchers.IO) {
         val normalizedUrl = normalizeUrl(url)
         val page = download(normalizedUrl, html = true)
-        val doc = Jsoup.parse(ByteArrayInputStream(page.bytes), page.charset, normalizedUrl)
-        extract(doc, normalizedUrl, outOfStockKeyword, priceSelector) { apiUrl ->
+        val pageUrl = effectiveUrl(normalizedUrl, page.finalUrl)
+        val doc = Jsoup.parse(ByteArrayInputStream(page.bytes), page.charset, pageUrl)
+        extract(doc, pageUrl, outOfStockKeyword, priceSelector, watchText) { apiUrl ->
             runCatching { download(apiUrl, html = false).asText() }.getOrNull()
         }
     }
+
+    /**
+     * Igual que [fetch], pero con el HTML ya descargado por otro medio (por ejemplo, el
+     * navegador interno de Android, que pasa verificaciones anti-bot que una descarga simple
+     * no pasa). [url] es la dirección final de la página, después de las redirecciones.
+     */
+    suspend fun extractFromHtml(
+        html: String,
+        url: String,
+        outOfStockKeyword: String? = null,
+        priceSelector: String? = null,
+        watchText: String? = null
+    ): ScrapedProduct = withContext(Dispatchers.IO) {
+        val doc = Jsoup.parse(html, url)
+        extract(doc, url, outOfStockKeyword, priceSelector, watchText) { apiUrl ->
+            runCatching { download(apiUrl, html = false).asText() }.getOrNull()
+        }
+    }
+
+    /**
+     * Dirección a usar para interpretar la página. Los links cortos (meli.la, bit.ly...) llevan
+     * a otro sitio: ahí vale la dirección final. Dentro del mismo sitio se conserva la original,
+     * porque algunas tiendas redirigen y pierden la variante elegida (?variant=...).
+     */
+    internal fun effectiveUrl(requested: String, final: String): String {
+        val from = hostOf(requested)
+        val to = hostOf(final)
+        return if (to == null || from == to) requested else final
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+
+    /**
+     * Tiendas que suelen pedir iniciar sesión a una descarga simple: conviene abrirlas
+     * directamente en un navegador, si la plataforma tiene uno (Android).
+     */
+    fun prefersBrowser(url: String): Boolean {
+        val host = hostOf(runCatching { normalizeUrl(url) }.getOrDefault(url)) ?: return false
+        return host == "meli.la" || MERCADO_LIBRE_HOST.containsMatchIn(host)
+    }
+
+    private val MERCADO_LIBRE_HOST = Regex("(^|\\.)mercadoli(bre|vre)\\.com?(\\.[a-z]{2})?$|(^|\\.)mercadolibre\\.[a-z]{2}$")
+
+    /** Página de Mercado Libre que pide ingresar a la cuenta en lugar de mostrar el producto. */
+    fun isLoginPage(url: String): Boolean =
+        prefersBrowser(url) && LOGIN_PATHS.any { url.substringBefore('?').contains(it, ignoreCase = true) }
+
+    private val LOGIN_PATHS = listOf("/account-verification", "/lgz/", "/login", "/registration")
 
     private fun normalizeUrl(url: String): String {
         val trimmed = url.trim()
@@ -139,7 +192,9 @@ object PriceScraper {
                     when {
                         response.isSuccessful -> {
                             val body = response.body ?: throw ScrapeException("Respuesta vacía del sitio")
-                            return Downloaded(body.bytes(), body.contentType()?.charset()?.name())
+                            return Downloaded(
+                                body.bytes(), body.contentType()?.charset()?.name(), response.request.url.toString()
+                            )
                         }
                         code in RETRYABLE_CODES -> {
                             lastProblem = "error $code"
@@ -195,6 +250,7 @@ object PriceScraper {
         url: String,
         outOfStockKeyword: String? = null,
         priceSelector: String? = null,
+        watchText: String? = null,
         fetchText: suspend (String) -> String? = { null }
     ): ScrapedProduct {
         val storeName = runCatching { URI(url).host }.getOrNull()?.removePrefix("www.") ?: "Tienda"
@@ -227,7 +283,12 @@ object PriceScraper {
                 ?: fromMicrodata(doc, storeName)
                 ?: fromHtmlHeuristic(doc, storeName)
                 ?: fromTextPattern(doc, storeName)
-                ?: throw if (looksLikeBotChallenge(doc)) {
+                ?: throw if (isLoginPage(url) || doc.outerHtml().contains("account-verification", ignoreCase = true)) {
+                    ScrapeException(
+                        "Mercado Libre pide iniciar sesión para mostrar este producto, así que la app " +
+                            "no pudo leer el precio."
+                    )
+                } else if (looksLikeBotChallenge(doc)) {
                     ScrapeException(
                         "La tienda mostró una verificación anti-bot (captcha / \"un momento...\") " +
                             "en lugar del producto, así que no se puede leer el precio automáticamente."
@@ -241,7 +302,55 @@ object PriceScraper {
         }
 
         val finalInStock = resolveStockStatus(doc, outOfStockKeyword, base.inStock)
-        return if (finalInStock == base.inStock) base else base.copy(inStock = finalInStock)
+        val withStock = if (finalInStock == base.inStock) base else base.copy(inStock = finalInStock)
+        val snippet = findWatchText(doc, watchText)
+        return if (snippet == null) withStock else withStock.copy(watchTextSnippet = snippet)
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Texto vigilado (ej: un cupón que aparece de vez en cuando debajo del precio)
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * Busca [watchText] en el texto visible de la página, sin distinguir mayúsculas ni
+     * tildes ("cupon" encuentra "Cupón"). Se ignoran el encabezado, el menú y el pie de
+     * página (en Mercado Libre el menú tiene un enlace "Cupones" en todas las páginas) y todo
+     * lo que viene después de "productos relacionados", para no avisar por OTRO producto.
+     *
+     * Devuelve un fragmento corto del texto alrededor de la coincidencia, o null si no está.
+     */
+    internal fun findWatchText(doc: Document, watchText: String?): String? {
+        val needle = foldForSearch(watchText?.trim().orEmpty())
+        if (needle.isEmpty()) return null
+        val body = doc.body()?.clone() ?: return null
+        body.select("header, nav, footer, script, style, noscript, template, [role=navigation], [role=banner], [role=contentinfo]").remove()
+        val text = body.text()
+        val folded = foldForSearch(text)
+
+        var cutoff = folded.length
+        for (marker in RELATED_SECTION_MARKERS) {
+            val idx = folded.indexOf(foldForSearch(marker))
+            if (idx in 0 until cutoff) cutoff = idx
+        }
+        val idx = folded.indexOf(needle)
+        if (idx < 0 || idx >= cutoff) return null
+
+        // foldForSearch conserva el largo del texto, así que los índices sirven en el original.
+        val start = (idx - 40).coerceAtLeast(0)
+        val end = (idx + needle.length + 60).coerceAtMost(text.length)
+        val prefix = if (start > 0) "…" else ""
+        val suffix = if (end < text.length) "…" else ""
+        return prefix + text.substring(start, end).trim() + suffix
+    }
+
+    /** Minúsculas y sin tildes, carácter por carácter (mantiene el mismo largo que el original). */
+    private fun foldForSearch(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (c in text) {
+            val base = java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD)[0]
+            sb.append(base.lowercaseChar())
+        }
+        return sb.toString()
     }
 
     // ---------------------------------------------------------------------------------
