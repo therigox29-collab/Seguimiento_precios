@@ -40,6 +40,7 @@ object BackupJson {
             obj.put("inStock", p.inStock)
             obj.put("outOfStockKeyword", p.outOfStockKeyword)
             obj.put("priceSelector", p.priceSelector)
+            obj.put("watchText", p.watchText)
 
             val historyArray = JSONArray()
             for (h in history) {
@@ -82,7 +83,8 @@ object BackupJson {
                 lastCheckedAt = obj.optLong("lastCheckedAt", now),
                 inStock = obj.optBoolean("inStock", true),
                 outOfStockKeyword = obj.optNullableString("outOfStockKeyword"),
-                priceSelector = obj.optNullableString("priceSelector")
+                priceSelector = obj.optNullableString("priceSelector"),
+                watchText = obj.optNullableString("watchText")
             )
 
             val historyArray = obj.optJSONArray("history") ?: JSONArray()
